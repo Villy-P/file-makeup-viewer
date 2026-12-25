@@ -4,7 +4,7 @@
     import type { FileType, OptionCheckBox, Directory } from "./types";
 
 	import Chart from 'chart.js/auto'
-	import type { ChartTypeRegistry, ChartEvent, ActiveElement } from 'chart.js'
+	import type { ChartEvent, ActiveElement } from 'chart.js'
 
 	import Button from "./ui/Button.svelte";
 	import TextArea from "./ui/TextArea.svelte";
@@ -18,6 +18,7 @@
 
 	let cwd = $state("");                               // The current working directory the user is in. Is set on runtime.
 	let directory: Directory;                   // Current Working Directory the user is in represented in class form
+	let chartFiles: FileType[] = [];
 	let fileJSON: FileType[];                   // Data from src/file.json
 	let fileData = new Map<string, number>();   // File data shown in the graph. Key is the JSON value found in fileJSON stringified, 
 	                                            // and the value is the amount of files or size of the files. 
@@ -57,14 +58,11 @@
                 }]
             },
 			options: {
-				onClick: (event: ChartEvent, elements: ActiveElement[], chart: Chart<keyof ChartTypeRegistry>) => {
+				onClick: (event: ChartEvent, elements: ActiveElement[]) => {
 					fileOfType = [];
-					if (!elements)
+					if (!elements.length)
 						return;
-					const i = elements[0].index;
-					const label = (chart.data.labels![i] as string).slice(0, -5);
-					const file = fileJSON.find(f => f.name === label);
-					getFileOfExtension(directory.children!, file!.file);
+					getFileOfExtension(directory.children!, chartFiles[elements[0].index].file);
 				}
 			}
         });
@@ -89,7 +87,7 @@
 		for (const dir of files) {
 			if ((dir.name.startsWith(".") && !options[0].checked && dir.type == 'directory') || ignore.includes(dir.name))
 				continue;
-			if (dir.type == 'file' && dir.name.endsWith(ext))
+			if (dir.type == 'file' && (ext.startsWith('.') ? dir.name.endsWith(ext) : dir.name === ext))
 				fileOfType.push("." + dir.path.replace(cwd, ""));
 			if (dir.type == "directory")
 				getFileOfExtension(dir.children!, ext);
@@ -106,15 +104,17 @@
 			if (dir.type == 'directory' && dir.children) {
 				readFileAndChildren(dir.children);
 			} else {
-				const ext = dir.name.split(".");
-				const extName = ext[ext.length - 1];
-				const fileExtension = dir.name.split('.').slice(1).join('.');
-				let extension = getFileExtension(fileExtension);
+				const parts = dir.name.split('.');
+				// A bare name like LICENSE is distinct from the suffix in file.LICENSE.
+				let extension: FileType | null = parts.length === 1
+					? { file: dir.name, name: dir.name, color: "#64748B" }
+					: getFileExtension(parts.slice(1).join('.'));
 				if (extension && !extension.lang && options[2].checked)
 					continue;
 				if (extension && extension.groupWith && options[1].checked)
 					extension = fileJSON.find((x) => x.file === extension!.groupWith) || null;
 				if (!extension) {
+					const extName = parts[parts.length - 1];
 					fileJSON.push({file: '.' + extName, name: '.' + extName, color: "#000000"});
 					extension = fileJSON[fileJSON.length - 1];
 				}
@@ -136,12 +136,13 @@
 		// Check if files exist
 		areFiles = extensionsSort.size > 0;
 
+		chartFiles = Array.from(extensionsSort.keys(), key => JSON.parse(key));
 		chart.data = {
-			labels: Array.from(extensionsSort.keys()).map(e => JSON.parse(e).name + " File"),
+			labels: chartFiles.map(file => file.name + " File"),
 			datasets: [{
 				label: isFile ? "Files with this extension" : "Collective Size of file (In bytes)",
 				data: Array.from(extensionsSort.values()).map(e => e.toString()),
-				backgroundColor: Array.from(extensionsSort.keys()).map(e => JSON.parse(e).color),
+				backgroundColor: chartFiles.map(file => file.color),
 				hoverOffset: 4
 			}]
 		}

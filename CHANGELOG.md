@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Show extensionless files such as `LICENSE` by their exact names in the chart and file list.
+
 - Added `app` id tag to `body` element
 
 ### Changed
